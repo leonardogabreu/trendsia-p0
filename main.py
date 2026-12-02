@@ -6,12 +6,14 @@ from gerador_cards.erros import EntradaVazia, ErroP0
 from gerador_cards.llm_client import chamar_modelo, montar_requisicao
 from gerador_cards.resposta import interpretar_resposta
 
+
 def ler_user_story():
     print("Digite a User Story. Para terminar, aperte Ctrl+D numa linha vazia:\n")
     user_story = sys.stdin.read().strip()
     if not user_story:
         raise EntradaVazia("Nenhuma User Story foi informada.")
     return user_story
+
 
 def mostrar_cards(cards):
     print(f"\n{len(cards)} card(s) gerado(s):\n")
@@ -20,6 +22,7 @@ def mostrar_cards(cards):
         print(f"  Título: {card.titulo}")
         print(f"  Descrição: {card.descricao}")
         print()
+
 
 def main():
     try:
