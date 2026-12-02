@@ -2,6 +2,8 @@ import json
 
 import requests
 
+from gerador_cards.resposta import MARCADOR_NAO_E_USER_STORY
+
 from gerador_cards.erros import (
     ConfiguracaoInvalida,
     CredencialAusente,
@@ -17,6 +19,7 @@ PROMPT = """Receba a User Story abaixo e a divida em cards, cada um com seu tít
 Regras:
 - Use somente informações presentes na User Story.
 - Não invente prazos, horas ou responsáveis.
+- Se o texto não for uma User Story (não descreve algo que um usuário quer fazer em um sistema), responda apenas: {marcador}
 - Para cada card, use exatamente este formato:
 
 Card N
@@ -39,7 +42,7 @@ def montar_requisicao(user_story, config):
 
     corpo = {
         "model": config.modelo,
-        "prompt": PROMPT.format(user_story=user_story),
+        "prompt": PROMPT.format(user_story=user_story, marcador=MARCADOR_NAO_E_USER_STORY),
         "stream": True,
         "think": False,
     }

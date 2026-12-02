@@ -32,3 +32,6 @@ class TempoEsgotado(ErroP0):
 
 class RespostaInvalida(ErroP0):
     pass
+
+class EntradaInvalida(ErroP0):
+    pass
