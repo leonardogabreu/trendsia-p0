@@ -1,8 +1,12 @@
 import json
+import logging
+import time
 
 import requests
 
 from gerador_cards.resposta import MARCADOR_NAO_E_USER_STORY
+
+from gerador_cards.config import TIMEOUT_PADRAO
 
 from gerador_cards.erros import (
     ConfiguracaoInvalida,
@@ -13,6 +17,8 @@ from gerador_cards.erros import (
     RespostaInvalida,
     TempoEsgotado,
 )
+
+logger = logging.getLogger(__name__)
 
 PROMPT = """Receba a User Story abaixo e a divida em cards, cada um com seu título e descrição, para um quadro Kanban.
 
@@ -29,8 +35,6 @@ Descrição: ...
 Aqui está a User Story:
 {user_story}"""
 
-TIMEOUT_SEGUNDOS = 180
-
 
 def montar_requisicao(user_story, config):
     """Prepara a URL, os cabeçalhos e o corpo do pedido ao Ollama."""
@@ -45,26 +49,37 @@ def montar_requisicao(user_story, config):
         "prompt": PROMPT.format(user_story=user_story, marcador=MARCADOR_NAO_E_USER_STORY),
         "stream": True,
         "think": False,
+        "options": {
+            "temperature": config.temperatura,
+            "num_predict": config.max_tokens,
+        },
     }
     return url, cabecalhos, corpo
 
 
-def chamar_modelo(url, cabecalhos, corpo):
+def chamar_modelo(url, cabecalhos, corpo, timeout=TIMEOUT_PADRAO):
     """Envia o pedido e devolve o texto gerado. Converte erros técnicos em erros do projeto."""
+    logger.info("Enviando pedido ao LLM: %s", url)
+    inicio = time.monotonic()
     try:
         resposta = requests.post(
             url,
             json=corpo,
             headers=cabecalhos,
-            timeout=TIMEOUT_SEGUNDOS,
+            timeout=timeout,
             verify=False,  # TEMPORÁRIO: certificado autoassinado
             stream=True,
         )
+        logger.info("LLM respondeu com status HTTP %d", resposta.status_code)
         _verificar_status(resposta, enviou_chave="Authorization" in cabecalhos)
-        return _ler_streaming(resposta)
+        texto = _ler_streaming(resposta)
+        logger.info(
+            "Resposta recebida em %.1f s (%d caracteres)", time.monotonic() - inicio, len(texto)
+        )
+        return texto
     except requests.exceptions.Timeout as erro:
         raise TempoEsgotado(
-            f"O LLM não respondeu em {TIMEOUT_SEGUNDOS} segundos. Tente novamente mais tarde."
+            f"O LLM não respondeu em {timeout} segundos. Tente novamente mais tarde."
         ) from erro
     except requests.exceptions.ConnectionError as erro:
         raise FalhaDeComunicacao(
