@@ -125,3 +125,23 @@ def test_ollama_informa_erro(monkeypatch):
 
     with pytest.raises(RespostaInvalida):
         chamar_modelo(*pedido())
+
+
+def test_envia_parametros_de_geracao():
+    config = Configuracao(
+        base_url="https://exemplo:9001", modelo="modelo-teste", temperatura=0.7, max_tokens=500
+    )
+
+    _, _, corpo = montar_requisicao("Como cliente, quero pegar um livro emprestado.", config)
+
+    assert corpo["options"] == {"temperature": 0.7, "num_predict": 500}
+
+
+def test_usa_o_timeout_configurado(monkeypatch):
+    post_falso = simular_post(
+        monkeypatch, retorno=resposta_falsa(linhas=[b'{"response": "ok", "done": true}'])
+    )
+
+    chamar_modelo(*pedido(), timeout=30)
+
+    assert post_falso.call_args.kwargs["timeout"] == 30

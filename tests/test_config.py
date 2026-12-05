@@ -49,3 +49,49 @@ def test_chave_nao_aparece_ao_imprimir_configuracao(monkeypatch):
 
     assert config.api_key == "chave-secreta"
     assert "chave-secreta" not in str(config)
+
+
+def test_parametros_de_geracao_usam_o_padrao(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "https://exemplo:9001")
+    monkeypatch.setenv("LLM_MODEL", "modelo-teste")
+    for nome in ("LLM_TEMPERATURA", "LLM_MAX_TOKENS", "LLM_TIMEOUT"):
+        monkeypatch.delenv(nome, raising=False)
+
+    config = carregar_configuracao()
+
+    assert config.temperatura == 0.2
+    assert config.max_tokens == 1024
+    assert config.timeout == 180
+
+
+def test_le_parametros_de_geracao(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "https://exemplo:9001")
+    monkeypatch.setenv("LLM_MODEL", "modelo-teste")
+    monkeypatch.setenv("LLM_TEMPERATURA", "0.7")
+    monkeypatch.setenv("LLM_MAX_TOKENS", "500")
+    monkeypatch.setenv("LLM_TIMEOUT", "60")
+
+    config = carregar_configuracao()
+
+    assert config.temperatura == 0.7
+    assert config.max_tokens == 500
+    assert config.timeout == 60
+
+
+@pytest.mark.parametrize(
+    "nome, valor",
+    [
+        ("LLM_TEMPERATURA", "quente"),
+        ("LLM_TEMPERATURA", "3"),
+        ("LLM_MAX_TOKENS", "1.5"),
+        ("LLM_MAX_TOKENS", "0"),
+        ("LLM_TIMEOUT", "-10"),
+    ],
+)
+def test_parametro_de_geracao_invalido_gera_erro(monkeypatch, nome, valor):
+    monkeypatch.setenv("LLM_BASE_URL", "https://exemplo:9001")
+    monkeypatch.setenv("LLM_MODEL", "modelo-teste")
+    monkeypatch.setenv(nome, valor)
+
+    with pytest.raises(ConfiguracaoInvalida):
+        carregar_configuracao()

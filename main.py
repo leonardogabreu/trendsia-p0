@@ -29,7 +29,7 @@ def main():
         config = carregar_configuracao()
         user_story = ler_user_story()
         url, cabecalhos, corpo = montar_requisicao(user_story, config)
-        texto = chamar_modelo(url, cabecalhos, corpo)
+        texto = chamar_modelo(url, cabecalhos, corpo, config.timeout)
         cards = interpretar_resposta(texto)
     except ErroP0 as erro:
         print(f"Erro: {erro}", file=sys.stderr)

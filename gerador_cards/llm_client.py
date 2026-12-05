@@ -4,6 +4,8 @@ import requests
 
 from gerador_cards.resposta import MARCADOR_NAO_E_USER_STORY
 
+from gerador_cards.config import TIMEOUT_PADRAO
+
 from gerador_cards.erros import (
     ConfiguracaoInvalida,
     CredencialAusente,
@@ -29,8 +31,6 @@ Descrição: ...
 Aqui está a User Story:
 {user_story}"""
 
-TIMEOUT_SEGUNDOS = 180
-
 
 def montar_requisicao(user_story, config):
     """Prepara a URL, os cabeçalhos e o corpo do pedido ao Ollama."""
@@ -45,18 +45,22 @@ def montar_requisicao(user_story, config):
         "prompt": PROMPT.format(user_story=user_story, marcador=MARCADOR_NAO_E_USER_STORY),
         "stream": True,
         "think": False,
+        "options": {
+            "temperature": config.temperatura,
+            "num_predict": config.max_tokens,
+        },
     }
     return url, cabecalhos, corpo
 
 
-def chamar_modelo(url, cabecalhos, corpo):
+def chamar_modelo(url, cabecalhos, corpo, timeout=TIMEOUT_PADRAO):
     """Envia o pedido e devolve o texto gerado. Converte erros técnicos em erros do projeto."""
     try:
         resposta = requests.post(
             url,
             json=corpo,
             headers=cabecalhos,
-            timeout=TIMEOUT_SEGUNDOS,
+            timeout=timeout,
             verify=False,  # TEMPORÁRIO: certificado autoassinado
             stream=True,
         )
@@ -64,7 +68,7 @@ def chamar_modelo(url, cabecalhos, corpo):
         return _ler_streaming(resposta)
     except requests.exceptions.Timeout as erro:
         raise TempoEsgotado(
-            f"O LLM não respondeu em {TIMEOUT_SEGUNDOS} segundos. Tente novamente mais tarde."
+            f"O LLM não respondeu em {timeout} segundos. Tente novamente mais tarde."
         ) from erro
     except requests.exceptions.ConnectionError as erro:
         raise FalhaDeComunicacao(
