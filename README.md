@@ -4,24 +4,42 @@ Programa de terminal em Python que **recebe uma User Story**, envia para um **LL
 
 O LLM usado é o **Ollama institucional da Softex** (modelo `qwen3.5:9b-q4_K_M`). Ele só é acessível de dentro da rede interna da plataforma Devel. Por isso, o programa roda num container Docker enviado para a plataforma.
 
+## Problema e motivação
+
+Quem organiza o trabalho de um time (Product Owner, líder técnico) recebe pedidos escritos em linguagem natural, as User Stories, e precisa quebrá-los em tarefas menores para um quadro Kanban. Fazer isso à mão toma tempo e depende de experiência.
+
+Foi pensando nisso, com base em experiências pessoais de confusão e perda de tempo com cards, que resolvi criar esta aplicação. Ela recebe a User Story e devolve uma sugestão de cards (título e descrição), usando apenas as informações do texto. O resultado esperado é um ponto de partida para o quadro, que o time revisa e ajusta.
+
+**Por que um LLM:** entender texto livre e dividi-lo em tarefas com sentido não cabe em regras fixas (palavras-chave, regex). Um modelo de linguagem lida com textos escritos de formas diferentes e também reconhece quando a entrada não é uma User Story.
+
 ## Estrutura
 
 ```
-main.py               Ponto de entrada: carrega a configuração, lê a entrada, mostra os cards ou a mensagem de erro
+main.py               Ponto de entrada: configura os logs, carrega a configuração, lê a entrada, mostra os cards ou a mensagem de erro
 gerador_cards/
-  config.py           Lê e valida as variáveis de ambiente
+  config.py           Lê e valida as variáveis de ambiente (endereço, modelo, chave, parâmetros de geração)
   llm_client.py       Prepara o pedido e chama o LLM (streaming); converte erros técnicos em erros do projeto
   resposta.py         Transforma o texto do LLM numa lista de cards
   erros.py            Exceções do projeto, cada uma com uma mensagem para o usuário
-tests/                Testes automatizados (simulados)
+tests/                Testes automatizados, sem chamada real ao LLM
 exemplos_prompt/      Entradas de exemplo
 docs/uso-de-ia.md     Registro do uso de IA no projeto
+Dockerfile            Imagem usada na plataforma Devel
+.env.example          Modelo das variáveis de ambiente, sem credenciais
+requirements.txt      Dependências do programa
+requirements-dev.txt  Dependências do programa + ferramentas de teste
 ```
 
-## Requisitos
+## Requisitos e versões
 
-- Python 3.14
-- Docker (para rodar com o LLM na plataforma)
+| Item | Versão |
+|---|---|
+| Python | 3.14 (testado com 3.14.4 localmente e 3.14.10 na imagem `python:3.14-slim`) |
+| `requests` | 2.34.2 (chamada HTTP ao LLM) |
+| `pytest` | 9.2.0 (só para os testes) |
+| Docker | Necessário para rodar com o LLM na plataforma Devel |
+
+As versões exatas de todas as dependências estão fixadas em `requirements.txt` e `requirements-dev.txt`.
 
 ## Instalação
 
@@ -44,7 +62,15 @@ O programa é configurado por variáveis de ambiente. O modelo está em `.env.ex
 | `LLM_BASE_URL` | Sim | Endereço do servidor Ollama. Na plataforma: `https://llm-internal.softex:9001` |
 | `LLM_MODEL` | Sim | Nome do modelo. Na plataforma: `qwen3.5:9b-q4_K_M` |
 | `LLM_API_KEY` | Não | Chave de acesso, enviada no cabeçalho `Authorization: Bearer`. O Ollama institucional não exige chave |
+| `LLM_TEMPERATURA` | Não | De 0 a 2 (padrão `0.2`). Mais baixa deixa as respostas mais previsíveis |
+| `LLM_MAX_TOKENS` | Não | Limite de tokens da resposta, de 1 a 8192 (padrão `1024`) |
+| `LLM_TIMEOUT` | Não | Tempo máximo de espera pela resposta, em segundos, de 1 a 600 (padrão `180`) |
+| `LOG_LEVEL` | Não | Nível dos registros: `DEBUG`, `INFO`, `WARNING` ou `ERROR` (padrão `INFO`) |
 | `ARQUIVO_ENTRADA` | Não | Só no container: arquivo usado como entrada. Padrão: `exemplos_prompt/correta.txt` |
+
+Os parâmetros de geração (`LLM_TEMPERATURA`, `LLM_MAX_TOKENS`) e o timeout podem ser alterados sem mexer no código. Um valor fora do formato ou do intervalo encerra o programa com uma mensagem explicando qual variável está errada.
+
+Na plataforma Devel, as variáveis são digitadas na caixa "Variáveis de ambiente" do portal, uma por linha (`NOME=valor`).
 
 Para usar localmente, copie o modelo e carregue as variáveis no terminal:
 
@@ -140,14 +166,35 @@ Toda situação prevista termina com uma mensagem `Erro: ...` e código de saíd
 | Situação | Como é detectada |
 |---|---|
 | Entrada vazia | Texto vazio depois de tirar os espaços |
-| Configuração ausente ou inválida | `LLM_BASE_URL` ou `LLM_MODEL` ausente, URL sem `http(s)://`, ou HTTP 404 |
+| Configuração ausente ou inválida | `LLM_BASE_URL` ou `LLM_MODEL` ausente, URL sem `http(s)://`, parâmetro numérico inválido, ou HTTP 404 |
 | Credencial ausente | HTTP 401/403 sem `LLM_API_KEY` definida |
 | Credencial inválida | HTTP 401/403 com `LLM_API_KEY` definida (a chave nunca aparece na mensagem) |
 | LLM indisponível | HTTP 502/503 |
-| Timeout | Sem resposta em 180 s, ou HTTP 504 |
+| Timeout | Sem resposta em `LLM_TIMEOUT` segundos (padrão 180), ou HTTP 504 |
 | Falha de comunicação | Erro de conexão ou outro erro HTTP |
 | Resposta vazia ou em formato inesperado | Texto vazio, JSON inválido, erro informado pelo Ollama, ou nenhum card encontrado |
 | Entrada que não é User Story | O LLM responde com o marcador `NAO_E_USER_STORY` |
+
+## Registros (logs)
+
+Durante a execução, o programa registra o que está fazendo na saída de erro (`stderr`), separada dos cards (`stdout`). Na plataforma, os registros aparecem em **Logs**.
+
+Exemplo:
+
+```
+2026-12-05 08:09:04,926 INFO gerador_cards.config: Configuração carregada: url=https://llm-internal.softex:9001, modelo=qwen3.5:9b-q4_K_M, temperatura=0.2, max_tokens=1024, timeout=180s, chave=não definida
+2026-12-05 08:09:04,927 INFO __main__: User Story recebida (393 caracteres)
+2026-12-05 08:09:04,927 INFO gerador_cards.llm_client: Enviando pedido ao LLM: https://llm-internal.softex:9001/api/generate
+```
+
+| É registrado | Nunca é registrado |
+|---|---|
+| Endereço, modelo e parâmetros | A chave (aparece só "definida" ou "não definida") |
+| Tamanho da User Story | O texto da User Story, que pode ter dados pessoais |
+| Status HTTP, tempo e tamanho da resposta | O texto da resposta |
+| Quantidade de cards e tipo do erro | — |
+
+O teste `tests/test_logs.py` roda uma execução completa simulada, com uma chave e um CPF na entrada, e confere que nenhum dos dois aparece nos registros.
 
 ## Testes
 
@@ -155,15 +202,39 @@ Toda situação prevista termina com uma mensagem `Erro: ...` e código de saíd
 python -m pytest -v
 ```
 
-**Testes simulados (automatizados, pasta `tests/`):** o `requests.post` é trocado por um objeto falso (`unittest.mock.Mock`), então nenhum pedido sai pela rede. Eles cobrem configuração, entrada vazia, interpretação da resposta e todos os erros da tabela acima. Credencial ausente e credencial inválida são demonstradas **só** por testes simulados, porque o Ollama institucional não exige autenticação.
+**Testes simulados (automatizados, pasta `tests/`, 37 testes):** nenhum faz chamada real ao LLM. Quando o teste precisa de uma resposta do servidor, o `requests.post` é trocado por um objeto falso (`unittest.mock.Mock`).
+
+| Arquivo | O que verifica |
+|---|---|
+| `test_config.py` | Carregamento e validação das variáveis, valores padrão, e que a chave não aparece ao imprimir a configuração |
+| `test_main.py` | Leitura da entrada e bloqueio de entrada vazia |
+| `test_llm_client.py` | Preparação do pedido (corpo, parâmetros, cabeçalho da chave) e conversão de cada falha simulada (401/403, 404, 5xx, timeout, conexão, resposta inválida) no erro do projeto |
+| `test_resposta.py` | Interpretação dos cards, resposta vazia, fora do formato e texto que não é User Story |
+| `test_logs.py` | Execução completa simulada, sem vazar chave nem dados pessoais nos registros |
+
+Credencial ausente e credencial inválida são demonstradas **só** por testes simulados, porque o Ollama institucional não exige autenticação.
 
 **Testes reais (manuais, na plataforma Devel):** as execuções da seção "Exemplos de entrada e saída", com o LLM de verdade.
 
+## Evidências de validação
+
+| Cenário | Onde é demonstrado |
+|---|---|
+| Entrada válida | Exemplo real com `correta.txt`; `test_logs.py` (simulado) |
+| Entrada vazia | Exemplo real com `vazia.txt`; `test_main.py` |
+| Credencial ausente | `test_llm_client.py::test_credencial_ausente` |
+| Credencial inválida | `test_llm_client.py::test_credencial_invalida_sem_expor_a_chave` |
+| Falha de comunicação | `test_llm_client.py::test_falha_de_conexao` e testes de status HTTP |
+| Teste sem chamada real | Todos os testes da pasta `tests/` |
+| Ambiente limpo | [docs/validacao-ambiente-limpo.md](docs/validacao-ambiente-limpo.md) |
+| Proteção de segredo | `.env` no `.gitignore` e nunca versionado; a chave não aparece em mensagens nem registros |
+
 ## Limitações conhecidas
 
-- O certificado HTTPS do servidor é autoassinado, e a verificação está desligada (`verify=False`). É temporário e inseguro.
+- O certificado HTTPS do servidor é autoassinado, e a verificação está desligada (`verify=False`). É temporário e inseguro; o aviso `InsecureRequestWarning` aparece nos registros por isso.
 - A espera pelo LLM é um `sleep 150` fixo no `CMD`, em vez de uma verificação de disponibilidade.
-- As respostas do LLM podem variar entre execuções.
+- As respostas do LLM podem variar entre execuções, e às vezes há cards parecidos entre si.
+- Textos vagos demais (como `incompleto.txt`) são tratados como "não é User Story", em vez de gerar uma orientação específica.
 
 ## Uso de IA
 
