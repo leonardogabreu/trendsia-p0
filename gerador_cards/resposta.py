@@ -1,6 +1,9 @@
+import logging
 from dataclasses import dataclass
 
 from gerador_cards.erros import EntradaInvalida, RespostaInvalida
+
+logger = logging.getLogger(__name__)
 
 MARCADOR_NAO_E_USER_STORY = "NAO_E_USER_STORY"
 
@@ -38,4 +41,5 @@ def interpretar_resposta(texto):
         raise RespostaInvalida(
             "O LLM respondeu, mas fora do formato esperado (Título/Descrição). Tente novamente."
         )
+    logger.info("%d card(s) interpretado(s)", len(cards))
     return cards

@@ -1,4 +1,6 @@
 import json
+import logging
+import time
 
 import requests
 
@@ -15,6 +17,8 @@ from gerador_cards.erros import (
     RespostaInvalida,
     TempoEsgotado,
 )
+
+logger = logging.getLogger(__name__)
 
 PROMPT = """Receba a User Story abaixo e a divida em cards, cada um com seu título e descrição, para um quadro Kanban.
 
@@ -55,6 +59,8 @@ def montar_requisicao(user_story, config):
 
 def chamar_modelo(url, cabecalhos, corpo, timeout=TIMEOUT_PADRAO):
     """Envia o pedido e devolve o texto gerado. Converte erros técnicos em erros do projeto."""
+    logger.info("Enviando pedido ao LLM: %s", url)
+    inicio = time.monotonic()
     try:
         resposta = requests.post(
             url,
@@ -64,8 +70,13 @@ def chamar_modelo(url, cabecalhos, corpo, timeout=TIMEOUT_PADRAO):
             verify=False,  # TEMPORÁRIO: certificado autoassinado
             stream=True,
         )
+        logger.info("LLM respondeu com status HTTP %d", resposta.status_code)
         _verificar_status(resposta, enviou_chave="Authorization" in cabecalhos)
-        return _ler_streaming(resposta)
+        texto = _ler_streaming(resposta)
+        logger.info(
+            "Resposta recebida em %.1f s (%d caracteres)", time.monotonic() - inicio, len(texto)
+        )
+        return texto
     except requests.exceptions.Timeout as erro:
         raise TempoEsgotado(
             f"O LLM não respondeu em {timeout} segundos. Tente novamente mais tarde."
