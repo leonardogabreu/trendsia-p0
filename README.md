@@ -1,5 +1,7 @@
 # Gerador de cards a partir de User Stories (TrendsAI P0)
 
+**Vídeo de demonstração:** [YouTube (não listado)](https://www.youtube.com/watch?v=0m9NTCAnobc) · **Relatório:** [RELATORIO_EXECUCAO.md](RELATORIO_EXECUCAO.md)
+
 Programa de terminal em Python que **recebe uma User Story**, envia para um **LLM** e mostra os **cards de tarefa** (título e descrição) para um quadro Kanban.
 
 O LLM usado é o **Ollama institucional da Softex** (modelo `qwen3.5:9b-q4_K_M`). Ele só é acessível de dentro da rede interna da plataforma Devel. Por isso, o programa roda num container Docker enviado para a plataforma.
